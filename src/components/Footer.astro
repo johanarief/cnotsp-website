@@ -53,7 +53,7 @@ const cats = [
 </footer>
 
 <script>
-  type CatState = 'idle' | 'clinging' | 'falling';
+  type CatState = 'idle' | 'clinging' | 'falling' | 'perched';
 
   interface CatEntity {
     el: HTMLElement;
@@ -63,6 +63,8 @@ const cats = [
     idleH: number;
     hangW: number;
     hangH: number;
+    perchW: number;
+    perchH: number;
     anchorX: number;
     anchorY: number;
     state: CatState;
@@ -73,6 +75,11 @@ const cats = [
     angle: number;
     latchedAt: number;
     cooldownUntil: number;
+    perchWin: HTMLElement | null;
+    perchOffsetX: number;
+    ignoreWin: HTMLElement | null;
+    ignoreWinUntil: number;
+    lastPerchZ: string;
   }
 
   interface AxisTracker {
@@ -92,6 +99,8 @@ const cats = [
       const idleH = 5 * scale;
       const hangW = 8 * scale;
       const hangH = 4 * scale;
+      const perchW = 8 * scale;
+      const perchH = 5 * scale;
       return {
         el,
         scale,
@@ -100,6 +109,8 @@ const cats = [
         idleH,
         hangW,
         hangH,
+        perchW,
+        perchH,
         // Rest the cat's flat belly directly on top of the cursor tip
         anchorX: flip ? hangW - 3.5 * scale : 3.5 * scale,
         anchorY: hangH,
@@ -111,17 +122,29 @@ const cats = [
         angle: 0,
         latchedAt: 0,
         cooldownUntil: 0,
+        perchWin: null,
+        perchOffsetX: 0,
+        ignoreWin: null,
+        ignoreWinUntil: 0,
+        lastPerchZ: '',
       };
     });
 
     const GRAVITY = 1900;
     const MAX_FALL_SPEED = 1400;
     const COOLDOWN_MS = 750;
+    const BUMP_COOLDOWN_MS = 400;
+    const IGNORE_WIN_MS = 500;
+    const MIN_GAP = 4;
+    const EDGE_PAD = 8;
     const LATCH_GRACE_MS = 180;
     const SHAKE_WINDOW_MS = 650;
     const SHAKE_MIN_LEG = 12;
     const SHAKE_MIN_REVERSALS = 2;
     const SHAKE_MIN_TRAVEL = 60;
+
+    const getOpenWindows = () => [...document.querySelectorAll<HTMLElement>('[data-window]:not([hidden])')];
+    const getWinZ = (win: HTMLElement) => Number(win.style.zIndex) || 40;
 
     let active: CatEntity | null = null;
     let rafId = 0;
@@ -145,22 +168,13 @@ const cats = [
       cat.el.style.transform = `translate3d(${cat.x.toFixed(1)}px, ${cat.y.toFixed(1)}px, 0) rotate(${cat.angle.toFixed(1)}deg)`;
     };
 
-    const landCat = (cat: CatEntity) => {
+    const promoteToStage = (cat: CatEntity, viewportLeft: number) => {
       const stageRect = stage.getBoundingClientRect();
-      const clampedX = Math.min(Math.max(8, cat.x), Math.max(8, window.innerWidth - cat.idleW - 8));
-      const relLeft = clampedX - stageRect.left;
-
-      cat.state = 'idle';
-      cat.vx = 0;
-      cat.vy = 0;
-      cat.angle = 0;
-      cat.cooldownUntil = performance.now() + COOLDOWN_MS;
-      cat.el.dataset.state = 'idle';
-
-      // Re-attach cleanly to the stage so the cat stays glued to the floor on resize/scroll
+      const maxLeft = Math.max(EDGE_PAD, window.innerWidth - cat.idleW - EDGE_PAD);
+      const clampedX = Math.min(Math.max(EDGE_PAD, viewportLeft), maxLeft);
       if (cat.el.parentElement !== stage) stage.appendChild(cat.el);
       cat.el.style.position = 'absolute';
-      cat.el.style.left = `${Math.round(relLeft)}px`;
+      cat.el.style.left = `${Math.round(clampedX - stageRect.left)}px`;
       cat.el.style.top = '';
       cat.el.style.bottom = '0px';
       cat.el.style.zIndex = '20';
@@ -168,6 +182,323 @@ const cats = [
       cat.el.style.height = `${cat.idleH}px`;
       cat.el.style.transformOrigin = '';
       cat.el.style.transform = '';
+      cat.x = clampedX;
+    };
+
+    const promoteToFalling = (cat: CatEntity, x: number, y: number, vx: number, vy: number, ignoreWin: HTMLElement | null = null) => {
+      const wasPerched = cat.state === 'perched';
+      cat.state = 'falling';
+      cat.perchWin = null;
+      cat.lastPerchZ = '';
+      if (ignoreWin) {
+        cat.ignoreWin = ignoreWin;
+        cat.ignoreWinUntil = performance.now() + IGNORE_WIN_MS;
+      } else if (!wasPerched) {
+        cat.ignoreWin = null;
+        cat.ignoreWinUntil = 0;
+      }
+      cat.x = x;
+      cat.y = y;
+      cat.vx = vx;
+      cat.vy = vy;
+      cat.angle = 0;
+      cat.cooldownUntil = Math.max(cat.cooldownUntil, performance.now() + BUMP_COOLDOWN_MS);
+      if (cat.el.parentElement !== document.body) document.body.appendChild(cat.el);
+      cat.el.dataset.state = 'falling';
+      cat.el.style.position = 'fixed';
+      cat.el.style.left = '0px';
+      cat.el.style.top = '0px';
+      cat.el.style.bottom = '';
+      cat.el.style.zIndex = '55';
+      cat.el.style.width = `${cat.hangW}px`;
+      cat.el.style.height = `${cat.hangH}px`;
+      cat.el.style.transformOrigin = `${cat.anchorX}px ${cat.anchorY}px`;
+      setFixedTransform(cat);
+    };
+
+    const resolveWindowOverlaps = (win: HTMLElement) => {
+      const perchedOnWin = entities.filter((c) => c.state === 'perched' && c.perchWin === win);
+      if (perchedOnWin.length < 2) return;
+
+      const winW = win.getBoundingClientRect().width;
+      const items = perchedOnWin.map((cat) => ({ cat, left: cat.perchOffsetX, w: cat.perchW }));
+      items.sort((a, b) => a.left + a.w / 2 - (b.left + b.w / 2));
+
+      for (let iter = 0; iter < 10; iter++) {
+        let moved = false;
+        for (let i = 0; i < items.length - 1; i++) {
+          const a = items[i];
+          const b = items[i + 1];
+          const overlap = a.left + a.w + MIN_GAP - b.left;
+          if (overlap > 0.5) {
+            moved = true;
+            a.left -= overlap / 2;
+            b.left += overlap / 2;
+          }
+        }
+        for (let i = 0; i < items.length; i++) {
+          if (items[i].left < 0) items[i].left = 0;
+          if (i > 0) {
+            const need = items[i - 1].left + items[i - 1].w + MIN_GAP;
+            if (items[i].left < need) items[i].left = need;
+          }
+        }
+        for (let i = items.length - 1; i >= 0; i--) {
+          const maxLeft = Math.max(0, winW - items[i].w);
+          if (items[i].left > maxLeft) items[i].left = maxLeft;
+          if (i < items.length - 1) {
+            const limit = items[i + 1].left - items[i].w - MIN_GAP;
+            if (items[i].left > limit) items[i].left = limit;
+          }
+        }
+        if (!moved) break;
+      }
+
+      for (const item of items) {
+        item.cat.perchOffsetX = item.left;
+      }
+    };
+
+    const syncPerchedCat = (cat: CatEntity) => {
+      const win = cat.perchWin;
+      if (!win || win.hidden || !win.isConnected) return false;
+      const rect = win.getBoundingClientRect();
+      const maxOffset = Math.max(0, rect.width - cat.perchW);
+      cat.perchOffsetX = Math.min(Math.max(0, cat.perchOffsetX), maxOffset);
+      cat.x = rect.left + cat.perchOffsetX;
+      // Row 3 bottom rests flush on win top border; row 4 paws drape down over the border
+      cat.y = rect.top - 4 * cat.scale;
+      cat.angle = 0;
+      const z = String(getWinZ(win) + 1);
+      if (cat.lastPerchZ !== z) {
+        cat.el.style.zIndex = z;
+        cat.lastPerchZ = z;
+      }
+      setFixedTransform(cat);
+      return true;
+    };
+
+    const perchCat = (cat: CatEntity, win: HTMLElement) => {
+      const rect = win.getBoundingClientRect();
+      const maxOffset = Math.max(0, rect.width - cat.perchW);
+      const offsetX = Math.min(Math.max(0, cat.x - rect.left), maxOffset);
+
+      cat.state = 'perched';
+      cat.perchWin = win;
+      cat.perchOffsetX = offsetX;
+      cat.ignoreWin = null;
+      cat.ignoreWinUntil = 0;
+      cat.vx = 0;
+      cat.vy = 0;
+      cat.angle = 0;
+      cat.lastPerchZ = '';
+
+      if (cat.el.parentElement !== document.body) document.body.appendChild(cat.el);
+      cat.el.dataset.state = 'perched';
+      cat.el.style.position = 'fixed';
+      cat.el.style.left = '0px';
+      cat.el.style.top = '0px';
+      cat.el.style.bottom = '';
+      cat.el.style.width = `${cat.perchW}px`;
+      cat.el.style.height = `${cat.perchH}px`;
+      cat.el.style.transformOrigin = '';
+
+      resolveWindowOverlaps(win);
+      syncPerchedCat(cat);
+    };
+
+    const isOccludedByHigherWindow = (x: number, y: number, selfWin: HTMLElement, openWins: HTMLElement[]) => {
+      const selfZ = getWinZ(selfWin);
+      for (const other of openWins) {
+        if (other === selfWin || getWinZ(other) <= selfZ) continue;
+        const r = other.getBoundingClientRect();
+        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const findLandingWindow = (cat: CatEntity, prevY: number, now: number, openWins: HTMLElement[]) => {
+      if (cat.vy <= 0 || openWins.length === 0) return null;
+      const prevBottom = prevY + cat.hangH;
+      const newBottom = cat.y + cat.hangH;
+      const centerX = cat.x + cat.hangW / 2;
+
+      const sorted = openWins.slice().sort((a, b) => getWinZ(b) - getWinZ(a));
+      for (const win of sorted) {
+        if (win === cat.ignoreWin && now < cat.ignoreWinUntil) continue;
+        const r = win.getBoundingClientRect();
+        if (centerX < r.left + 8 || centerX > r.right - 8) continue;
+        if (prevBottom <= r.top + 10 && newBottom >= r.top) {
+          if (isOccludedByHigherWindow(centerX, r.top + 2, win, openWins)) continue;
+          return win;
+        }
+      }
+      return null;
+    };
+
+    // Push resting cats apart horizontally so no two settled sprites can ever overlap
+    const resolveFloorOverlaps = () => {
+      const idleCats = entities.filter((c) => c.state === 'idle');
+      if (idleCats.length < 2) return;
+
+      const items = idleCats.map((cat) => {
+        const rect = cat.el.getBoundingClientRect();
+        return { cat, left: rect.left, origLeft: rect.left, w: cat.idleW };
+      });
+      items.sort((a, b) => a.left + a.w / 2 - (b.left + b.w / 2));
+
+      const minX = EDGE_PAD;
+      const maxX = Math.max(EDGE_PAD, window.innerWidth - EDGE_PAD);
+
+      for (let iter = 0; iter < 12; iter++) {
+        let moved = false;
+        for (let i = 0; i < items.length - 1; i++) {
+          const a = items[i];
+          const b = items[i + 1];
+          const overlap = a.left + a.w + MIN_GAP - b.left;
+          if (overlap > 0.5) {
+            moved = true;
+            a.left -= overlap / 2;
+            b.left += overlap / 2;
+          }
+        }
+        for (let i = 0; i < items.length; i++) {
+          if (items[i].left < minX) items[i].left = minX;
+          if (i > 0) {
+            const need = items[i - 1].left + items[i - 1].w + MIN_GAP;
+            if (items[i].left < need) items[i].left = need;
+          }
+        }
+        for (let i = items.length - 1; i >= 0; i--) {
+          if (items[i].left + items[i].w > maxX) items[i].left = maxX - items[i].w;
+          if (i < items.length - 1) {
+            const maxLeft = items[i + 1].left - items[i].w - MIN_GAP;
+            if (items[i].left > maxLeft) items[i].left = maxLeft;
+          }
+        }
+        if (!moved) break;
+      }
+
+      for (const item of items) {
+        if (Math.abs(item.left - item.origLeft) > 0.5) {
+          promoteToStage(item.cat, item.left);
+        }
+      }
+    };
+
+    const getAwayDir = (fromCenter: number, otherCenter: number, otherW: number) => {
+      if (Math.abs(otherCenter - fromCenter) > 1) {
+        return otherCenter > fromCenter ? 1 : -1;
+      }
+      const spaceLeft = otherCenter - otherW / 2 - EDGE_PAD;
+      const spaceRight = window.innerWidth - EDGE_PAD - (otherCenter + otherW / 2);
+      return spaceRight >= spaceLeft ? 1 : -1;
+    };
+
+    const resolvePairCollisions = (floorTop: number) => {
+      for (let i = 0; i < entities.length; i++) {
+        const a = entities[i];
+        if (a.state !== 'falling') continue;
+
+        for (let j = 0; j < entities.length; j++) {
+          if (i === j) continue;
+          const b = entities[j];
+          if (b.state === 'clinging') continue;
+          if (b.state === 'falling' && j < i) continue;
+
+          const bRect = b.state === 'idle' ? b.el.getBoundingClientRect() : null;
+          const bX = b.state === 'idle' ? bRect!.left : b.x;
+          const bY = b.state === 'idle' ? bRect!.top : b.y;
+          const bW = b.state === 'idle' ? b.idleW : b.state === 'perched' ? b.perchW : b.hangW;
+          const bH = b.state === 'idle' ? b.idleH : b.state === 'perched' ? b.perchH : b.hangH;
+
+          const overlapX = Math.min(a.x + a.hangW, bX + bW) - Math.max(a.x, bX);
+          const overlapY = Math.min(a.y + a.hangH, bY + bH) - Math.max(a.y, bY);
+          if (overlapX <= 0 || overlapY <= 0) continue;
+
+          const aCx = a.x + a.hangW / 2;
+          const bCx = bX + bW / 2;
+          const aCy = a.y + a.hangH / 2;
+          const bCy = bY + bH / 2;
+          const awayDir = getAwayDir(aCx, bCx, bW);
+
+          if (b.state === 'idle' || b.state === 'perched') {
+            const bWin = b.perchWin;
+            const bStartY = b.state === 'perched' ? bY : Math.min(bY, floorTop - b.hangH) - 1;
+            const fromTop = a.vy >= 0 && overlapY <= overlapX + 14 && aCy < bCy;
+            if (fromTop) {
+              a.y = Math.max(0, bY - a.hangH - 1);
+              a.vy = -Math.max(170, Math.min(340, Math.abs(a.vy) * 0.4));
+              a.vx = -awayDir * Math.max(65, Math.abs(a.vx) * 0.35);
+              promoteToFalling(
+                b,
+                bX + awayDir * 2,
+                bStartY,
+                awayDir * Math.max(240, Math.min(380, Math.abs(a.vx) * 1.1 + 210)),
+                -210,
+                bWin
+              );
+            } else {
+              const push = overlapX + MIN_GAP;
+              a.x -= awayDir * (push * 0.45);
+              promoteToFalling(
+                b,
+                bX + awayDir * (push * 0.55),
+                bStartY,
+                awayDir * Math.max(180, Math.abs(a.vx) * 0.8),
+                -155,
+                bWin
+              );
+              a.vx = -awayDir * Math.max(70, Math.abs(a.vx) * 0.45);
+            }
+            setFixedTransform(a);
+          } else {
+            if (overlapY < overlapX) {
+              const sep = overlapY / 2 + 1;
+              if (aCy < bCy) {
+                a.y -= sep;
+                b.y += sep;
+                const avg = Math.max(120, Math.abs(a.vy - b.vy) * 0.35);
+                a.vy = -avg;
+                b.vy = Math.max(b.vy, avg * 0.6);
+              } else {
+                a.y += sep;
+                b.y -= sep;
+                const avg = Math.max(120, Math.abs(a.vy - b.vy) * 0.35);
+                b.vy = -avg;
+                a.vy = Math.max(a.vy, avg * 0.6);
+              }
+              a.vx -= awayDir * 55;
+              b.vx += awayDir * 55;
+            } else {
+              const sep = (overlapX + MIN_GAP) / 2;
+              a.x -= awayDir * sep;
+              b.x += awayDir * sep;
+              const speed = Math.max(120, (Math.abs(a.vx) + Math.abs(b.vx)) * 0.45);
+              a.vx = -awayDir * speed;
+              b.vx = awayDir * speed;
+            }
+            setFixedTransform(a);
+            setFixedTransform(b);
+          }
+        }
+      }
+    };
+
+    const landCat = (cat: CatEntity) => {
+      cat.state = 'idle';
+      cat.vx = 0;
+      cat.vy = 0;
+      cat.angle = 0;
+      cat.cooldownUntil = Math.max(cat.cooldownUntil, performance.now() + COOLDOWN_MS);
+      cat.el.dataset.state = 'idle';
+
+      // Align idle cat center horizontally with its fallen pose center
+      const center = cat.x + cat.hangW / 2;
+      promoteToStage(cat, center - cat.idleW / 2);
+      resolveFloorOverlaps();
     };
 
     const latchCat = (cat: CatEntity, clientX: number, clientY: number) => {
@@ -262,28 +593,65 @@ const cats = [
         keepRunning = true;
       }
 
+      // Keep perched cats glued to their window (and drop them if the window closes)
+      for (const cat of entities) {
+        if (cat.state !== 'perched') continue;
+        if (!syncPerchedCat(cat)) {
+          promoteToFalling(cat, cat.x, cat.y, 0, -140);
+        }
+        keepRunning = true;
+      }
+
       const floorTop = floor.getBoundingClientRect().top;
-      const maxX = Math.max(8, window.innerWidth - 8);
+      const maxX = Math.max(EDGE_PAD, window.innerWidth - EDGE_PAD);
+      const openWins = getOpenWindows();
+      const prevYs = new Map<CatEntity, number>();
 
       for (const cat of entities) {
         if (cat.state !== 'falling') continue;
         keepRunning = true;
+        prevYs.set(cat, cat.y);
 
         cat.vy = Math.min(MAX_FALL_SPEED, cat.vy + GRAVITY * dt);
         cat.x += cat.vx * dt;
         cat.y += cat.vy * dt;
 
         // Gentle wall bounce so a thrown cat stays on screen
-        if (cat.x < 8) {
-          cat.x = 8;
-          cat.vx = Math.abs(cat.vx) * 0.4;
+        if (cat.x < EDGE_PAD) {
+          cat.x = EDGE_PAD;
+          cat.vx = Math.abs(cat.vx) * 0.45;
         } else if (cat.x + cat.hangW > maxX) {
           cat.x = maxX - cat.hangW;
-          cat.vx = -Math.abs(cat.vx) * 0.4;
+          cat.vx = -Math.abs(cat.vx) * 0.45;
         }
 
         const targetAngle = Math.max(-18, Math.min(18, cat.vx * 0.035));
         cat.angle += (targetAngle - cat.angle) * Math.min(1, dt * 10);
+      }
+
+      // Resolve collisions between falling cats and resting/perched/airborne cats
+      resolvePairCollisions(floorTop);
+
+      for (const cat of entities) {
+        if (cat.state !== 'falling') continue;
+        keepRunning = true;
+
+        // Re-clamp horizontal bounds after collision nudges
+        if (cat.x < EDGE_PAD) {
+          cat.x = EDGE_PAD;
+          cat.vx = Math.abs(cat.vx) * 0.35;
+        } else if (cat.x + cat.hangW > maxX) {
+          cat.x = maxX - cat.hangW;
+          cat.vx = -Math.abs(cat.vx) * 0.35;
+        }
+
+        // Land on top of an open RPG window if crossing its top border
+        const prevY = prevYs.get(cat) ?? cat.y;
+        const win = findLandingWindow(cat, prevY, now, openWins);
+        if (win) {
+          perchCat(cat, win);
+          continue;
+        }
 
         // Land flush on top edge of the wireframe floor
         const groundY = floorTop - cat.hangH;
@@ -312,6 +680,21 @@ const cats = [
       lastFrame = performance.now();
       rafId = requestAnimationFrame(tick);
     };
+
+    // Clicking a perched cat pops it off the window and drops it to the floor
+    for (const cat of entities) {
+      cat.el.addEventListener('pointerdown', (e) => {
+        if (cat.state !== 'perched') return;
+        e.stopPropagation();
+        e.preventDefault();
+        const win = cat.perchWin;
+        const rect = cat.el.getBoundingClientRect();
+        const hopDir = e.clientX < rect.left + rect.width / 2 ? 1 : -1;
+        cat.cooldownUntil = performance.now() + COOLDOWN_MS;
+        promoteToFalling(cat, cat.x, cat.y, hopDir * 95, -210, win);
+        ensureLoop();
+      });
+    }
 
     document.addEventListener('pointermove', (e) => {
       if (e.pointerType === 'touch') return;
@@ -354,16 +737,17 @@ const cats = [
       }
     });
 
-    // Keep landed cats clamped inside the stage on resize
+    // Keep landed cats clamped and non-overlapping on resize
     window.addEventListener('resize', () => {
       const stageRect = stage.getBoundingClientRect();
       for (const cat of entities) {
         if (cat.state === 'idle' && cat.el.parentElement === stage) {
           const curX = stageRect.left + (parseFloat(cat.el.style.left) || 0);
-          const clampedX = Math.min(Math.max(8, curX), Math.max(8, window.innerWidth - cat.idleW - 8));
+          const clampedX = Math.min(Math.max(EDGE_PAD, curX), Math.max(EDGE_PAD, window.innerWidth - cat.idleW - EDGE_PAD));
           cat.el.style.left = `${Math.round(clampedX - stageRect.left)}px`;
         }
       }
+      resolveFloorOverlaps();
     });
   }
 </script>

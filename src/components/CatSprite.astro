@@ -18,6 +18,8 @@ const idleWidth = 7 * scale;
 const idleHeight = 5 * scale;
 const hangWidth = 8 * scale;
 const hangHeight = 4 * scale;
+const perchWidth = 8 * scale;
+const perchHeight = 5 * scale;
 ---
 
 <span
@@ -45,6 +47,12 @@ const hangHeight = 4 * scale;
         <img src="/images/cat-hang-1.png" alt="" width={hangWidth} height={hangHeight} class="cat-frame cat-hang-1" draggable="false" />
         <img src="/images/cat-hang-2.png" alt="" width={hangWidth} height={hangHeight} class="cat-frame cat-hang-2" draggable="false" />
       </span>
+
+      <!-- Perched-on-window 8x5 sprite with paws dangling over the top border -->
+      <span class="cat-pose cat-pose-perch" style={`width:${perchWidth}px;height:${perchHeight}px`}>
+        <img src="/images/cat-perch-1.png" alt="" width={perchWidth} height={perchHeight} class="cat-frame cat-frame-1" draggable="false" />
+        <img src="/images/cat-perch-2.png" alt="" width={perchWidth} height={perchHeight} class="cat-frame cat-frame-2" draggable="false" />
+      </span>
     </span>
   </span>
 </span>
@@ -54,16 +62,26 @@ const hangHeight = 4 * scale;
     position: relative;
     display: block;
   }
-  .cat-pose-hang {
+  .cat-pose-hang,
+  .cat-pose-perch {
     display: none;
   }
   .cat-sprite[data-state='clinging'] .cat-pose-idle,
-  .cat-sprite[data-state='falling'] .cat-pose-idle {
+  .cat-sprite[data-state='falling'] .cat-pose-idle,
+  .cat-sprite[data-state='perched'] .cat-pose-idle {
     display: none;
   }
   .cat-sprite[data-state='clinging'] .cat-pose-hang,
   .cat-sprite[data-state='falling'] .cat-pose-hang {
     display: block;
+  }
+  .cat-sprite[data-state='perched'] .cat-pose-perch {
+    display: block;
+  }
+  .cat-sprite[data-state='perched'] {
+    pointer-events: auto;
+    cursor: pointer;
+    will-change: transform;
   }
   .cat-sprite[data-state='clinging'],
   .cat-sprite[data-state='falling'] {
