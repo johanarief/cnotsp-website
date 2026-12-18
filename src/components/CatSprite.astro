@@ -1,38 +1,75 @@
 ---
 /**
- * Small pixel-art cat sitting on the floor edge with a 2-frame idle tail animation.
- * Frames are exact 8x nearest-neighbor crops of references/cat sprite/pixil-frame-0.png
- * and references/cat sprite/pixil-frame-0 (2).png (aligned to their shared 7x5 bounds).
+ * Small pixel-art cat sitting on the floor edge with a 2-frame idle tail animation
+ * and a matching 2-frame clinging/dangling sprite when latched onto the cursor.
+ * Idle frames are exact 7x5 crops of references/cat sprite/pixil-frame-0.png and
+ * references/cat sprite/pixil-frame-0 (2).png; hang frames are custom 8x4 belly-loaf
+ * sprites in the exact same style so the cat lies on top of the cursor.
  */
 interface Props {
+  scale?: number;
+  duration?: string;
+  delay?: string;
+  flip?: boolean;
   class?: string;
 }
-const { class: className = 'relative' } = Astro.props;
+const { scale = 8, duration = '2.8s', delay = '0s', flip = false, class: className = '' } = Astro.props;
+const idleWidth = 7 * scale;
+const idleHeight = 5 * scale;
+const hangWidth = 8 * scale;
+const hangHeight = 4 * scale;
 ---
 
-<div
-  class:list={['cat-sprite h-[40px] w-[56px] shrink-0 select-none', className]}
+<span
+  class:list={['cat-slot relative block shrink-0', className]}
+  style={`width:${idleWidth}px;height:${idleHeight}px`}
   aria-hidden="true"
 >
-  <img
-    src="/images/cat-frame-1.png"
-    alt=""
-    width="56"
-    height="40"
-    class="cat-frame cat-frame-1"
-    draggable="false"
-  />
-  <img
-    src="/images/cat-frame-2.png"
-    alt=""
-    width="56"
-    height="40"
-    class="cat-frame cat-frame-2"
-    draggable="false"
-  />
-</div>
+  <span
+    class="cat-sprite pointer-events-auto relative block select-none"
+    data-cat
+    data-scale={scale}
+    data-flip={flip ? '1' : '0'}
+    data-state="idle"
+    style={`width:${idleWidth}px;height:${idleHeight}px;--cat-duration:${duration};--cat-delay:${delay}`}
+  >
+    <span class:list={['cat-flip block size-full', flip && '-scale-x-100']}>
+      <!-- Idle 7x5 sprite -->
+      <span class="cat-pose cat-pose-idle" style={`width:${idleWidth}px;height:${idleHeight}px`}>
+        <img src="/images/cat-frame-1.png" alt="" width={idleWidth} height={idleHeight} class="cat-frame cat-frame-1" draggable="false" />
+        <img src="/images/cat-frame-2.png" alt="" width={idleWidth} height={idleHeight} class="cat-frame cat-frame-2" draggable="false" />
+      </span>
+
+      <!-- Lying-on-cursor 8x4 belly-loaf sprite -->
+      <span class="cat-pose cat-pose-hang" style={`width:${hangWidth}px;height:${hangHeight}px`}>
+        <img src="/images/cat-hang-1.png" alt="" width={hangWidth} height={hangHeight} class="cat-frame cat-hang-1" draggable="false" />
+        <img src="/images/cat-hang-2.png" alt="" width={hangWidth} height={hangHeight} class="cat-frame cat-hang-2" draggable="false" />
+      </span>
+    </span>
+  </span>
+</span>
 
 <style>
+  .cat-pose {
+    position: relative;
+    display: block;
+  }
+  .cat-pose-hang {
+    display: none;
+  }
+  .cat-sprite[data-state='clinging'] .cat-pose-idle,
+  .cat-sprite[data-state='falling'] .cat-pose-idle {
+    display: none;
+  }
+  .cat-sprite[data-state='clinging'] .cat-pose-hang,
+  .cat-sprite[data-state='falling'] .cat-pose-hang {
+    display: block;
+  }
+  .cat-sprite[data-state='clinging'],
+  .cat-sprite[data-state='falling'] {
+    pointer-events: none;
+    will-change: transform;
+  }
   .cat-frame {
     position: absolute;
     inset: 0;
@@ -44,11 +81,19 @@ const { class: className = 'relative' } = Astro.props;
   }
   .cat-frame-1 {
     opacity: 1;
-    animation: cat-idle-a 1.1s steps(1, end) infinite;
+    animation: cat-idle-a var(--cat-duration) steps(1, end) var(--cat-delay) infinite;
   }
   .cat-frame-2 {
     opacity: 0;
-    animation: cat-idle-b 1.1s steps(1, end) infinite;
+    animation: cat-idle-b var(--cat-duration) steps(1, end) var(--cat-delay) infinite;
+  }
+  .cat-hang-1 {
+    opacity: 1;
+    animation: cat-idle-a 1.4s steps(1, end) infinite;
+  }
+  .cat-hang-2 {
+    opacity: 0;
+    animation: cat-idle-b 1.4s steps(1, end) infinite;
   }
   @keyframes cat-idle-a {
     0% { opacity: 1; }
