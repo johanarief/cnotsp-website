@@ -1,0 +1,63 @@
+---
+/**
+ * Small pixel-art cat sitting on the floor edge with a 2-frame idle tail animation.
+ * Frames are exact 8x nearest-neighbor crops of references/cat sprite/pixil-frame-0.png
+ * and references/cat sprite/pixil-frame-0 (2).png (aligned to their shared 7x5 bounds).
+ */
+interface Props {
+  class?: string;
+}
+const { class: className = 'relative' } = Astro.props;
+---
+
+<div
+  class:list={['cat-sprite h-[40px] w-[56px] shrink-0 select-none', className]}
+  aria-hidden="true"
+>
+  <img
+    src="/images/cat-frame-1.png"
+    alt=""
+    width="56"
+    height="40"
+    class="cat-frame cat-frame-1"
+    draggable="false"
+  />
+  <img
+    src="/images/cat-frame-2.png"
+    alt=""
+    width="56"
+    height="40"
+    class="cat-frame cat-frame-2"
+    draggable="false"
+  />
+</div>
+
+<style>
+  .cat-frame {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+  .cat-frame-1 {
+    opacity: 1;
+    animation: cat-idle-a 1.1s steps(1, end) infinite;
+  }
+  .cat-frame-2 {
+    opacity: 0;
+    animation: cat-idle-b 1.1s steps(1, end) infinite;
+  }
+  @keyframes cat-idle-a {
+    0% { opacity: 1; }
+    50% { opacity: 0; }
+    100% { opacity: 1; }
+  }
+  @keyframes cat-idle-b {
+    0% { opacity: 0; }
+    50% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+</style>
