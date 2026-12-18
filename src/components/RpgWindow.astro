@@ -1,0 +1,54 @@
+---
+interface Props {
+  id: string;
+  title: string;
+  swatch: string;
+  width?: number;
+}
+const { id, title, swatch, width = 390 } = Astro.props;
+---
+
+<section
+  id={`win-${id}`}
+  data-window={id}
+  data-default-w={width}
+  aria-labelledby={`win-${id}-title`}
+  hidden
+  class="rpg-win"
+  style={`width: min(${width}px, calc(100vw - 24px))`}
+>
+  <div class="rpg-pillar rpg-pillar-left" data-drag-handle aria-hidden="true"></div>
+
+  <div class="relative flex min-w-0 flex-1 flex-col bg-white">
+    <div class="rpg-bar" data-drag-handle>
+      <span id={`win-${id}-title`} class="flex items-center gap-2 font-pixel text-[11px] uppercase tracking-wider">
+        <span aria-hidden="true" class:list={['inline-block size-2.5 shrink-0', swatch]}></span>
+        {title}
+      </span>
+      <button type="button" class="rpg-close" data-win-close aria-label={`Close ${title} window`}>×</button>
+    </div>
+
+    <div class="max-h-[70dvh] overflow-y-auto px-4 pb-9 pt-3.5 font-pixel text-[11px] font-normal leading-relaxed text-[#141226]">
+      <slot />
+    </div>
+
+    <!-- stepped pixel dialogue arrow from references/cnotsp 1.PNG -->
+    <svg
+      width="21"
+      height="21"
+      viewBox="0 0 7 7"
+      shape-rendering="crispEdges"
+      aria-hidden="true"
+      class="rpg-arrow pointer-events-none absolute bottom-2.5 right-3"
+    >
+      <rect x="0" y="0" width="7" height="1" fill="#87B6FF" />
+      <rect x="0" y="1" width="7" height="1" fill="#424AA4" />
+      <rect x="0" y="2" width="7" height="2" fill="#383579" />
+      <rect x="1" y="4" width="5" height="1" fill="#383579" />
+      <rect x="2" y="5" width="3" height="1" fill="#383579" />
+      <rect x="3" y="6" width="1" height="1" fill="#383579" />
+    </svg>
+  </div>
+
+  <div class="rpg-pillar rpg-pillar-right" data-drag-handle aria-hidden="true"></div>
+</section>

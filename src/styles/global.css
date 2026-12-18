@@ -1,0 +1,166 @@
+@import "tailwindcss";
+
+/* ───────────────────────── Design tokens ─────────────────────────
+   White collage + pixel RPG palette sampled from /references:
+   gallery white, deep indigo ink, RPG frame (#383579/#424AA4/#87B6FF/#BDDEFF),
+   coral-red, pastel pink, pixel mosaic teal & mint.                */
+@theme {
+  --color-paper: #fbfafc;     /* crisp gallery white (collage backdrop) */
+  --color-white: #ffffff;     /* dialogue box fill                      */
+  --color-wash: #efedf6;      /* soft lavender-grey surface             */
+  --color-ink: #221b42;       /* deep indigo-violet text & borders      */
+  --color-muted: #6c668a;     /* muted indigo captions                  */
+  --color-plane: #4b47a8;     /* wireframe floor plane                  */
+  --color-grid-line: #efedf7; /* wireframe floor grid lines             */
+  --color-indigo: #4641b0;    /* links                                  */
+  --color-peri: #8e9bf2;      /* periwinkle highlight                   */
+  --color-coral: #ff4b5c;     /* collage coral-red accent               */
+  --color-pink: #f082cf;      /* collage pink accent                    */
+  --color-teal: #3a98b8;      /* mosaic teal                            */
+  --color-mint: #84d6a0;      /* mosaic mint / tracking box             */
+
+  /* RPG dialogue box exact palette (references/cnotsp 1.PNG) */
+  --color-rpg-dark: #383579;
+  --color-rpg-mid: #424aa4;
+  --color-rpg-sky: #87b6ff;
+  --color-rpg-ice: #bddeff;
+
+  --font-sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-pixel: "Silkscreen", "Courier New", ui-monospace, monospace;
+
+  --animate-twinkle: twinkle 3.2s steps(2) infinite;
+
+  @keyframes twinkle { 50% { opacity: 0.3; } }
+  @keyframes rpg-bob {
+    0%, 100% { transform: translateY(0); }
+    50%      { transform: translateY(3px); }
+  }
+}
+
+/* Ensure native [hidden] always wins over responsive display utilities */
+[hidden] {
+  display: none !important;
+}
+
+/* ───────────────────────── Base ───────────────────────── */
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply overflow-x-clip bg-paper text-ink font-sans text-[15px] font-bold leading-snug antialiased sm:text-[16px];
+  }
+  ::selection {
+    @apply bg-pink text-ink;
+  }
+  a {
+    @apply text-indigo underline decoration-[1.5px] underline-offset-2;
+  }
+  a:hover {
+    @apply bg-indigo text-white no-underline;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-coral;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+}
+
+/* ───────────────────────── Components ───────────────────────── */
+@layer components {
+  /* tiny pixel-font caption / window chrome text */
+  .px-label {
+    @apply font-pixel text-[10px] font-normal uppercase leading-none tracking-wider text-muted;
+  }
+
+  /* thin crisp frame with pixel corners */
+  .frame {
+    @apply relative border border-ink;
+  }
+  .frame::before,
+  .frame::after {
+    content: "";
+    @apply pointer-events-none absolute size-1.5 bg-mint;
+    outline: 1px solid var(--color-ink);
+  }
+  .frame::before { @apply -left-[3px] -top-[3px]; }
+  .frame::after  { @apply -bottom-[3px] -right-[3px]; }
+
+  /* menu trigger: Helvetica Italic + color-coded swatch */
+  .menu-link {
+    @apply inline-flex cursor-pointer items-center gap-2 bg-transparent py-0 font-sans text-[1.08em] font-normal italic leading-snug text-indigo;
+  }
+  .menu-link-text {
+    @apply px-0.5 underline decoration-[1px] underline-offset-2;
+  }
+  .menu-link:hover .menu-link-text {
+    @apply bg-indigo text-white no-underline;
+  }
+  .menu-link[aria-expanded="true"] .menu-link-text {
+    @apply bg-rpg-dark text-white no-underline;
+  }
+
+  /* plain early-web button */
+  .btn {
+    @apply inline-flex cursor-pointer items-center gap-1.5 border-2 border-rpg-dark bg-white px-2 py-1 font-pixel text-[10px]
+           font-normal uppercase leading-none tracking-wider text-rpg-dark no-underline;
+  }
+  .btn:hover { @apply bg-rpg-dark text-white; }
+
+  /* visual novel / RPG moveable text box (references/cnotsp 1.PNG) */
+  .rpg-win {
+    @apply fixed flex items-stretch border-4 border-rpg-dark bg-white;
+    box-shadow: 5px 5px 0 color-mix(in oklab, var(--color-rpg-sky) 55%, transparent);
+  }
+  .rpg-win[data-focused="true"] {
+    box-shadow: 6px 6px 0 color-mix(in oklab, var(--color-rpg-dark) 30%, transparent);
+  }
+
+  /* checkered + 3-stripe pixel side pillars */
+  .rpg-pillar {
+    width: 28px;
+    flex-shrink: 0;
+    cursor: grab;
+    touch-action: none;
+    background-image: repeating-conic-gradient(var(--color-rpg-dark) 0 25%, var(--color-rpg-mid) 0 50%);
+    background-size: 8px 8px;
+  }
+  .rpg-pillar:active {
+    cursor: grabbing;
+  }
+  .rpg-pillar-left {
+    box-shadow:
+      inset -4px 0 0 0 var(--color-rpg-ice),
+      inset -8px 0 0 0 var(--color-rpg-sky),
+      inset -12px 0 0 0 var(--color-rpg-mid),
+      inset -16px 0 0 0 var(--color-rpg-dark);
+  }
+  .rpg-pillar-right {
+    box-shadow:
+      inset 4px 0 0 0 var(--color-rpg-ice),
+      inset 8px 0 0 0 var(--color-rpg-sky),
+      inset 12px 0 0 0 var(--color-rpg-mid),
+      inset 16px 0 0 0 var(--color-rpg-dark);
+  }
+
+  .rpg-bar {
+    @apply flex cursor-grab select-none items-center justify-between gap-3 border-b-2 border-rpg-ice px-4 py-2 text-rpg-dark active:cursor-grabbing;
+    touch-action: none;
+  }
+  .rpg-win[data-focused="true"] .rpg-bar {
+    @apply border-b-rpg-sky bg-rpg-ice/25;
+  }
+  .rpg-close {
+    @apply grid size-5 shrink-0 cursor-pointer place-items-center border-2 border-rpg-dark bg-white font-pixel text-[10px] leading-none text-rpg-dark;
+  }
+  .rpg-close:hover {
+    @apply border-coral bg-coral text-white;
+  }
+
+  .rpg-arrow {
+    animation: rpg-bob 0.9s steps(2) infinite;
+  }
+}

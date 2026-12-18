@@ -1,0 +1,61 @@
+---
+import { site } from '../data/site';
+const year = new Date().getFullYear();
+
+// Stepped pixel mosaic accent inspired by the collage image (cnotsp2.png)
+const mosaic = [
+  { x: 0, y: 8, c: '#4641b0' },
+  { x: 8, y: 8, c: '#3a98b8' },
+  { x: 16, y: 8, c: '#3a98b8' },
+  { x: 24, y: 8, c: '#84d6a0' },
+  { x: 32, y: 8, c: '#84d6a0' },
+  { x: 40, y: 8, c: '#f082cf' },
+  { x: 16, y: 0, c: '#8e9bf2' },
+  { x: 24, y: 0, c: '#3a98b8' },
+  { x: 32, y: 0, c: '#ff4b5c' },
+];
+---
+
+<footer class="mt-6">
+  <div class="mx-auto flex max-w-[1400px] items-end justify-between px-4 pb-2 px-label sm:px-8">
+    <span>© {year} {site.shortName}</span>
+    <div class="flex items-end gap-3">
+      <button type="button" data-draw-clear hidden class="cursor-pointer bg-transparent p-0 px-label text-muted underline underline-offset-2 hover:text-ink">
+        clear
+      </button>
+      <svg width="48" height="16" viewBox="0 0 48 16" aria-hidden="true" shape-rendering="crispEdges">
+        {mosaic.map((m) => <rect x={m.x} y={m.y} width="8" height="8" fill={m.c} />)}
+      </svg>
+    </div>
+  </div>
+
+  <!-- original periwinkle wireframe floor from the band's artwork -->
+  <div class="floor" aria-hidden="true">
+    <div class="floor-plane"></div>
+  </div>
+</footer>
+
+<style>
+  .floor {
+    position: relative;
+    height: clamp(56px, 8.5vw, 84px);
+    overflow: hidden;
+    perspective: 260px;
+    perspective-origin: 50% 0%;
+  }
+  .floor-plane {
+    position: absolute;
+    inset: 0 -60% -260% -60%;
+    background-color: var(--color-plane);
+    background-image:
+      linear-gradient(var(--color-grid-line) 2px, transparent 2px),
+      linear-gradient(90deg, var(--color-grid-line) 2px, transparent 2px);
+    background-size: 72px 56px;
+    transform: rotateX(58deg) rotateZ(-7deg);
+    transform-origin: 50% 0%;
+    animation: floor-scroll 6s linear infinite;
+  }
+  @keyframes floor-scroll {
+    to { background-position: 0 56px; }
+  }
+</style>

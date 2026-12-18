@@ -1,0 +1,140 @@
+---
+/**
+ * Background pixel-trail drawing layer.
+ * Activates only when clicking/dragging on empty background (never on
+ * links, buttons, photo, text, footer, or open mini-windows).
+ * Uses the exact 6-color mosaic palette from Footer.astro on an 8px pixel grid.
+ */
+---
+
+<canvas
+  data-draw-canvas
+  aria-hidden="true"
+  class="pointer-events-none fixed inset-0 -z-[5] block size-full"
+></canvas>
+
+<script>
+  const canvas = document.querySelector<HTMLCanvasElement>('[data-draw-canvas]')!;
+  const ctx = canvas.getContext('2d')!;
+  const clearBtn = document.querySelector<HTMLButtonElement>('[data-draw-clear]');
+
+  // Same 6 colours as the pixel mosaic palette in Footer.astro
+  const PALETTE = ['#4641b0', '#3a98b8', '#84d6a0', '#f082cf', '#8e9bf2', '#ff4b5c'];
+  const CELL = 8;
+  const BLOCKED =
+    'a, button, input, textarea, select, iframe, img, svg, figure, nav, p, dl, figcaption, footer, [data-window]';
+
+  let drawing = false;
+  let lastX = 0;
+  let lastY = 0;
+  let lastCellKey = '';
+  let currentColor = PALETTE[0];
+  let hasInk = false;
+
+  const pickColor = () => {
+    // Cluster 1-2 blocks occasionally so trails feel like the stepped collage mosaic
+    if (Math.random() < 0.35) return currentColor;
+    currentColor = PALETTE[Math.floor(Math.random() * PALETTE.length)];
+    return currentColor;
+  };
+
+  const resize = () => {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    if (canvas.width === Math.round(w * dpr) && canvas.height === Math.round(h * dpr)) return;
+
+    // Preserve existing drawing across viewport resizes
+    let prev: HTMLCanvasElement | null = null;
+    if (hasInk && canvas.width > 0 && canvas.height > 0) {
+      prev = document.createElement('canvas');
+      prev.width = canvas.width;
+      prev.height = canvas.height;
+      prev.getContext('2d')!.drawImage(canvas, 0, 0);
+    }
+
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+
+    if (prev) {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(prev, 0, 0);
+      ctx.restore();
+    }
+  };
+
+  const stampCell = (x: number, y: number) => {
+    const gx = Math.floor(x / CELL) * CELL;
+    const gy = Math.floor(y / CELL) * CELL;
+    const key = `${gx},${gy}`;
+    if (key === lastCellKey) return;
+    lastCellKey = key;
+
+    ctx.fillStyle = pickColor();
+    ctx.fillRect(gx, gy, CELL, CELL);
+
+    if (!hasInk) {
+      hasInk = true;
+      if (clearBtn) clearBtn.hidden = false;
+    }
+  };
+
+  const drawSegment = (x0: number, y0: number, x1: number, y1: number) => {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / (CELL * 0.5)));
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      stampCell(x0 + dx * t, y0 + dy * t);
+    }
+  };
+
+  const isBackgroundTarget = (target: EventTarget | null) => {
+    if (!(target instanceof Element)) return false;
+    return !target.closest(BLOCKED);
+  };
+
+  document.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (!isBackgroundTarget(e.target)) return;
+
+    drawing = true;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    lastCellKey = '';
+    currentColor = PALETTE[Math.floor(Math.random() * PALETTE.length)];
+    document.body.classList.add('select-none');
+    stampCell(e.clientX, e.clientY);
+  });
+
+  document.addEventListener('pointermove', (e) => {
+    if (!drawing) return;
+    drawSegment(lastX, lastY, e.clientX, e.clientY);
+    lastX = e.clientX;
+    lastY = e.clientY;
+  });
+
+  const stop = () => {
+    if (!drawing) return;
+    drawing = false;
+    lastCellKey = '';
+    document.body.classList.remove('select-none');
+  };
+  document.addEventListener('pointerup', stop);
+  document.addEventListener('pointercancel', stop);
+
+  clearBtn?.addEventListener('click', () => {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.restore();
+    hasInk = false;
+    clearBtn.hidden = true;
+  });
+
+  resize();
+  window.addEventListener('resize', resize);
+</script>

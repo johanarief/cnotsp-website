@@ -1,0 +1,74 @@
+---
+/**
+ * Pixel starfield inspired by cnotsp3.png, concentrated on the right side
+ * where the minimalist canvas stays open. Deterministic via seeded PRNG.
+ */
+let seed = 2004;
+const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+
+const palette: [string, number][] = [
+  ['#e8b828', 0.95], // warm star gold (readable on white)
+  ['#f5a623', 0.85], // pixel heart amber
+  ['#4b47a8', 0.85], // wireframe indigo
+  ['#8e9bf2', 0.85], // periwinkle
+  ['#f082cf', 0.7],  // collage pink
+  ['#3a98b8', 0.6],  // mosaic teal
+];
+
+// Bias x toward the right side using 1 - u^1.9 so density builds left -> right
+const dots = Array.from({ length: 78 }, () => {
+  const x = Math.round((1 - Math.pow(rnd(), 1.9)) * 760 + 20);
+  const y = Math.round(rnd() * 680 + 18);
+  const size = rnd() > 0.78 ? 4 : rnd() > 0.35 ? 3 : 2;
+  const [fill, opacity] = palette[Math.floor(rnd() * palette.length)];
+  const twinkle = rnd() > 0.78;
+  return { x, y, size, fill, opacity, twinkle };
+});
+
+// A few crisp pixel 4-point sparkles (like cnotsp3.png) scattered on the right
+const sparkles = [
+  { x: 650, y: 112, arm: 10, color: '#4b47a8', core: '#e8b828', delay: '0s' },
+  { x: 540, y: 245, arm: 6, color: '#e8b828', core: '#ff4b5c', delay: '1.1s' },
+  { x: 720, y: 368, arm: 8, color: '#8e9bf2', core: '#4b47a8', delay: '0.6s' },
+  { x: 465, y: 490, arm: 5, color: '#f082cf', core: '#4b47a8', delay: '1.8s' },
+  { x: 682, y: 555, arm: 6, color: '#e8b828', core: '#4b47a8', delay: '2.2s' },
+];
+---
+
+<div
+  aria-hidden="true"
+  class="pointer-events-none fixed inset-y-0 right-0 -z-10 w-[72vw] max-w-[820px] overflow-hidden"
+>
+  <svg
+    viewBox="0 0 800 720"
+    preserveAspectRatio="xMaxYMid slice"
+    class="size-full"
+    shape-rendering="crispEdges"
+    xmlns="http://www.w3.org/2000/svg"
+  >
+    {
+      dots.map((d, i) => (
+        <rect
+          x={d.x}
+          y={d.y}
+          width={d.size}
+          height={d.size}
+          fill={d.fill}
+          opacity={d.opacity}
+          class:list={[d.twinkle && 'animate-twinkle']}
+          style={d.twinkle ? `animation-delay:${((i % 7) * 0.45).toFixed(2)}s` : undefined}
+        />
+      ))
+    }
+
+    {
+      sparkles.map((s) => (
+        <g class="animate-twinkle" style={`animation-delay:${s.delay}`}>
+          <rect x={s.x - 1} y={s.y - s.arm} width="2" height={s.arm * 2 + 2} fill={s.color} />
+          <rect x={s.x - s.arm} y={s.y - 1} width={s.arm * 2 + 2} height="2" fill={s.color} />
+          <rect x={s.x - 2} y={s.y - 2} width="4" height="4" fill={s.core} />
+        </g>
+      ))
+    }
+  </svg>
+</div>

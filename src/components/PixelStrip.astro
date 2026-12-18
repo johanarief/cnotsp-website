@@ -1,0 +1,35 @@
+---
+/**
+ * A thin row of coloured pixel dashes sampled from the band's collage & pixel art.
+ */
+interface Props {
+  seed?: number;
+  rows?: number;
+  class?: string;
+}
+const { seed = 1, rows = 2, class: className } = Astro.props;
+
+const colors = ['#4641b0', '#ff4b5c', '#f082cf', '#3a98b8', '#84d6a0', '#8e9bf2', '#221b42'];
+let s = seed * 9301 + 49297;
+const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+
+const rects = Array.from({ length: rows }).flatMap((_, row) => {
+  const out: { x: number; w: number; y: number; c: string; o: number }[] = [];
+  let x = rnd() * 3;
+  while (x < 100) {
+    out.push({ x, w: 4 + Math.floor(rnd() * 4) * 4, y: row * 6, c: colors[Math.floor(rnd() * colors.length)], o: 0.65 + rnd() * 0.35 });
+    x += 2 + rnd() * 7;
+  }
+  return out;
+});
+---
+
+<svg
+  class:list={['block w-full', className]}
+  height={rows * 6 - 2}
+  aria-hidden="true"
+  shape-rendering="crispEdges"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  {rects.map((r) => <rect x={`${r.x.toFixed(2)}%`} y={r.y} width={r.w} height="3" fill={r.c} opacity={r.o.toFixed(2)} />)}
+</svg>

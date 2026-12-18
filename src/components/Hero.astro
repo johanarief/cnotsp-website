@@ -1,0 +1,63 @@
+---
+import PixelStrip from './PixelStrip.astro';
+import { site } from '../data/site';
+
+// Colors match each window's titlebar corner square in MenuPanels.astro
+const menuItems = [
+  { id: 'listen', label: 'listen', swatch: 'bg-mint' },
+  { id: 'watch', label: 'watch', swatch: 'bg-coral' },
+  { id: 'pictures', label: 'pictures', swatch: 'bg-teal' },
+  { id: 'store', label: 'store', swatch: 'bg-pink' },
+  { id: 'contact', label: 'contact', swatch: 'bg-peri' },
+];
+---
+
+<section id="top" aria-label={site.fullName} class="max-w-[500px]">
+  <h1 class="sr-only">{site.fullName} ({site.shortName})</h1>
+
+  <figure>
+    <div class="frame bg-ink">
+      <img
+        src={site.hero.src}
+        alt={site.hero.alt}
+        width={site.hero.width}
+        height={site.hero.height}
+        class="block h-auto w-full"
+        fetchpriority="high"
+      />
+    </div>
+    <figcaption class="mt-2 flex justify-between gap-4 px-label">
+      <span>{site.hero.caption}</span>
+      <span>{site.hero.width}×{site.hero.height}</span>
+    </figcaption>
+  </figure>
+
+  <PixelStrip seed={3} class="mt-2.5" />
+
+  <div class="mt-4 grid grid-cols-[1fr_auto] items-start gap-x-8">
+    <p class="text-[1.02em] leading-snug tracking-tight text-ink">
+      {site.fullName}
+    </p>
+
+    <nav aria-label="Menu">
+      <ul class="flex flex-col items-end gap-0.5 text-right">
+        {
+          menuItems.map((item) => (
+            <li>
+              <button
+                type="button"
+                class="menu-link"
+                data-win-trigger={item.id}
+                aria-expanded="false"
+                aria-controls={`win-${item.id}`}
+              >
+                <span class="menu-link-text">{item.label}</span>
+                <span aria-hidden="true" class:list={['inline-block size-2.5 shrink-0', item.swatch]} />
+              </button>
+            </li>
+          ))
+        }
+      </ul>
+    </nav>
+  </div>
+</section>
